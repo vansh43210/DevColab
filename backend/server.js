@@ -5,8 +5,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const OT = require('./ot.js');
+
+function resolvePythonBinary() {
+  if (process.env.PYTHON_BIN && process.env.PYTHON_BIN.trim()) {
+    return process.env.PYTHON_BIN.trim();
+  }
+  const candidates = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+  for (const bin of candidates) {
+    const res = spawnSync(bin, ['--version'], { stdio: 'ignore', windowsHide: true });
+    if (res.status === 0) return bin;
+  }
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+const PYTHON_BIN = resolvePythonBinary();
 
 function loadEnvFile(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -89,23 +103,31 @@ const MIME_TYPES = {
 
 function parseAllowedOrigins(rawFrontendUrl) {
   if (!rawFrontendUrl || !rawFrontendUrl.trim()) return null;
-  const set = new Set();
+  const entries = [];
   for (const part of rawFrontendUrl.split(',')) {
-    const trimmed = part.trim();
+    const trimmed = part.trim().replace(/\/+$/, '');
     if (!trimmed) continue;
-    try {
-      set.add(new URL(trimmed).origin);
-    } catch (_) {
-      set.add(trimmed.replace(/\/+$/, ''));
+    if (trimmed.includes('*')) {
+      const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.]+');
+      entries.push(new RegExp(`^${escaped}$`, 'i'));
+    } else {
+      try {
+        entries.push(new URL(trimmed).origin);
+      } catch (_) {
+        entries.push(trimmed);
+      }
     }
   }
-  return set.size > 0 ? set : null;
+  return entries.length > 0 ? entries : null;
 }
 
 function isOriginAllowed(origin, hostHeader, allowedOrigins) {
   if (!origin) return true;
   if (!allowedOrigins) return true;
-  if (allowedOrigins.has(origin)) return true;
+  for (const entry of allowedOrigins) {
+    if (typeof entry === 'string' && entry === origin) return true;
+    if (entry instanceof RegExp && entry.test(origin)) return true;
+  }
   if (hostHeader) {
     if (origin === `http://${hostHeader}` || origin === `https://${hostHeader}`) {
       return true;
@@ -396,7 +418,7 @@ function createServer(options = {}) {
     } catch (_) {
       try {
         proc.kill();
-      } catch (_) {}
+      } catch (_) { }
     }
     return true;
   }
@@ -417,7 +439,7 @@ function createServer(options = {}) {
     const filePath = path.join(tmpDir, filename);
     fs.writeFileSync(filePath, code, 'utf8');
 
-    const cmd = language === 'python' ? 'python' : process.execPath;
+    const cmd = language === 'python' ? PYTHON_BIN : process.execPath;
     const args = language === 'python' ? ['-u', filePath] : [filePath];
 
     const startTime = Date.now();
@@ -463,7 +485,7 @@ function createServer(options = {}) {
         } catch (_) {
           try {
             proc.kill();
-          } catch (_) {}
+          } catch (_) { }
         }
       }
     }, runTimeoutMs);
@@ -494,7 +516,7 @@ function createServer(options = {}) {
     function cleanupTemp() {
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch (_) {}
+      } catch (_) { }
     }
 
     function finishRun(exitCode, errMessage) {
@@ -839,11 +861,12 @@ function createServer(options = {}) {
       .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
       .digest('base64');
 
+    socket.setNoDelay(true);
     socket.write(
       'HTTP/1.1 101 Switching Protocols\r\n' +
-        'Upgrade: websocket\r\n' +
-        'Connection: Upgrade\r\n' +
-        `Sec-WebSocket-Accept: ${acceptKey}\r\n\r\n`
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${acceptKey}\r\n\r\n`
     );
 
     const roomId = sanitizeRoomId(reqUrl.searchParams.get('room'));
@@ -933,6 +956,13 @@ if (require.main === module) {
     const addr = server.address();
     console.log(`DevColab backend listening at http://localhost:${addr.port}`);
   });
+
+  function shutdown() {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  }
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 module.exports = { createServer, sanitizeRoomId, STARTER_CODE, loadEnvFile, parseAllowedOrigins, isOriginAllowed };
