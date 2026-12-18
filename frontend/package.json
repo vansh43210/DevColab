@@ -1,0 +1,10 @@
+{
+  "name": "devcolab-frontend",
+  "version": "1.0.0",
+  "description": "Standalone minimalist collaborative code editor frontend for DevColab",
+  "scripts": {
+    "build": "node build-config.js",
+    "start": "node serve.js"
+  },
+  "license": "MIT"
+}

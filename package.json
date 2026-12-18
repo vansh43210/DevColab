@@ -1,0 +1,13 @@
+{
+  "name": "devcolab",
+  "version": "1.0.0",
+  "description": "Minimalist standalone two-user real-time collaborative code editor and runner",
+  "scripts": {
+    "start": "node backend/server.js",
+    "start:backend": "node backend/server.js",
+    "start:frontend": "node frontend/serve.js",
+    "build:frontend": "node frontend/build-config.js",
+    "test": "node test/server.test.js"
+  },
+  "license": "MIT"
+}

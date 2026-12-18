@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevColab — Collaborative Code Editor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" title="DevColab">
+          <span class="brand-icon">&lt;/&gt;</span>
+          <span class="brand-name">DevColab</span>
+        </div>
+
+        <div class="room-controls">
+          <span class="room-badge" title="Current room">
+            <span class="room-label">Room</span>
+            <code id="room-id">—</code>
+          </span>
+          <button id="copy-link-btn" class="btn btn-ghost" type="button" title="Copy invite link for second user">
+            Copy Link
+          </button>
+          <button id="new-room-btn" class="btn btn-ghost" type="button" title="Create a new room">
+            New
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="peers" id="peers-list" title="Connected collaborators (click your badge to rename)"></div>
+
+        <div class="conn-indicator" id="conn-indicator" title="Connection status">
+          <span class="conn-dot"></span>
+          <span class="conn-text">Connecting</span>
+        </div>
+
+        <select id="language-select" class="select" aria-label="Language">
+          <option value="javascript">JavaScript</option>
+          <option value="python">Python</option>
+        </select>
+
+        <button id="run-btn" class="btn btn-primary" type="button" title="Run code (Ctrl+Enter)">
+          <span class="run-icon">▶</span>
+          <span id="run-btn-text">Run</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <section class="pane editor-pane" id="editor-pane">
+        <div class="pane-header">
+          <span class="pane-title" id="filename-label">main.js</span>
+          <span class="pane-meta" id="cursor-pos">Ln 1, Col 1</span>
+        </div>
+        <div class="editor-body">
+          <div class="gutter" id="gutter" aria-hidden="true">1</div>
+          <div class="editor-stage">
+            <pre class="editor-backdrop" id="editor-backdrop" aria-hidden="true"></pre>
+            <textarea
+              id="code-input"
+              class="editor-textarea"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="Collaborative code editor"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+
+      <section class="pane output-pane" id="output-pane">
+        <div class="pane-header">
+          <div class="output-header-left">
+            <span class="pane-title">Output</span>
+            <span class="status-pill status-idle" id="run-status">Idle</span>
+            <span class="ran-by" id="ran-by"></span>
+          </div>
+          <button id="clear-output-btn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+        </div>
+        <pre class="output-body" id="output-body"><span class="output-placeholder">Press Run (Ctrl+Enter) to execute code. Both users see the output live.</span></pre>
+      </section>
+    </main>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="ot.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

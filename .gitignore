@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment files (keep .env.example templates)
+.env
+.env.*
+!.env.example
+
+# Generated frontend runtime config
+frontend/config.js
+
+# Vercel
+.vercel/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

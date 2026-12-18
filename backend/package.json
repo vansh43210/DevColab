@@ -1,0 +1,13 @@
+{
+  "name": "devcolab-backend",
+  "version": "1.0.0",
+  "description": "Standalone WebSocket OT collaboration and code runner backend for DevColab",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}
