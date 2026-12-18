@@ -256,6 +256,23 @@ html, body {
   background: var(--danger);
 }
 
+.room-full-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(248, 113, 113, 0.14);
+  border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.room-full-banner[hidden] {
+  display: none;
+}
+
 /* Workspace split */
 .workspace {
   flex: 1;

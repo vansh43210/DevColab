@@ -52,6 +52,8 @@ const MAX_HISTORY_OPS = 2000;
 const DEFAULT_RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MS) || 5000;
 const MAX_OUTPUT_BYTES = 64 * 1024;
 const ROOM_CLEANUP_DELAY_MS = 60 * 1000;
+const DEFAULT_MAX_USERS_PER_ROOM = 2;
+const STALE_CLIENT_MS = 65 * 1000;
 
 const PEER_COLORS = [
   '#38bdf8',
@@ -179,14 +181,17 @@ function createWsConnection(socket, onMessage, onClose) {
   let fragmentedChunks = null;
   let fragmentedOpcode = null;
   let closed = false;
+  let lastPongAt = Date.now();
 
-  function safeClose(code) {
+  function safeClose(code, reason = '') {
     if (closed) return;
     closed = true;
     try {
       if (!socket.destroyed) {
-        const closeBuf = Buffer.allocUnsafe(2);
+        const reasonBuf = reason ? Buffer.from(reason, 'utf8') : Buffer.alloc(0);
+        const closeBuf = Buffer.allocUnsafe(2 + reasonBuf.length);
         closeBuf.writeUInt16BE(code || 1000, 0);
+        if (reasonBuf.length > 0) reasonBuf.copy(closeBuf, 2);
         socket.end(encodeWsFrame(0x8, closeBuf));
       }
     } catch (_) {
@@ -216,6 +221,7 @@ function createWsConnection(socket, onMessage, onClose) {
 
   socket.on('data', (chunk) => {
     if (closed) return;
+    lastPongAt = Date.now();
     buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);
 
     while (buffer.length >= 2) {
@@ -325,7 +331,7 @@ function createWsConnection(socket, onMessage, onClose) {
     }
   });
 
-  return { sendJson, sendPing, close: safeClose };
+  return { sendJson, sendPing, close: safeClose, getLastPongAt: () => lastPongAt };
 }
 
 // --- Application Server ---
@@ -333,6 +339,8 @@ function createWsConnection(socket, onMessage, onClose) {
 function createServer(options = {}) {
   const rooms = new Map();
   const runTimeoutMs = options.runTimeoutMs || DEFAULT_RUN_TIMEOUT_MS;
+  const maxUsersPerRoom =
+    options.maxUsersPerRoom || Number(process.env.MAX_USERS_PER_ROOM) || DEFAULT_MAX_USERS_PER_ROOM;
   const rawFrontendUrl = options.frontendUrl !== undefined ? options.frontendUrl : process.env.FRONTEND_URL;
   const allowedOrigins = parseAllowedOrigins(rawFrontendUrl);
   const serveFrontend =
@@ -871,6 +879,24 @@ function createServer(options = {}) {
 
     const roomId = sanitizeRoomId(reqUrl.searchParams.get('room'));
     const room = getOrCreateRoom(roomId);
+
+    if (room.clients.size >= maxUsersPerRoom) {
+      const rejectPayload = JSON.stringify({
+        type: 'room_full',
+        roomId: room.id,
+        maxUsers: maxUsersPerRoom,
+        message: `Room "${room.id}" is full (maximum ${maxUsersPerRoom} users allowed).`
+      });
+      const reasonBuf = Buffer.from('Room is full', 'utf8');
+      const closeBuf = Buffer.allocUnsafe(2 + reasonBuf.length);
+      closeBuf.writeUInt16BE(4003, 0);
+      reasonBuf.copy(closeBuf, 2);
+      socket.write(encodeWsFrame(0x1, Buffer.from(rejectPayload, 'utf8')));
+      socket.end(encodeWsFrame(0x8, closeBuf));
+      scheduleRoomCleanup(room);
+      return;
+    }
+
     const userNum = room.nextUserNum++;
     const clientId = `c${nextClientSeq++}`;
     const color = PEER_COLORS[(userNum - 1) % PEER_COLORS.length];
@@ -928,9 +954,14 @@ function createServer(options = {}) {
   });
 
   const heartbeatInterval = setInterval(() => {
+    const now = Date.now();
     for (const room of rooms.values()) {
       for (const client of room.clients.values()) {
-        client.conn.sendPing();
+        if (now - client.conn.getLastPongAt() > STALE_CLIENT_MS) {
+          client.conn.close(1001, 'Heartbeat timeout');
+        } else {
+          client.conn.sendPing();
+        }
       }
     }
   }, 25000);

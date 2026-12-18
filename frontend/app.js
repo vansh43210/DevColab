@@ -27,12 +27,16 @@
   const editorPaneEl = document.getElementById('editor-pane');
   const outputPaneEl = document.getElementById('output-pane');
   const splitterEl = document.getElementById('splitter');
+  const roomFullBannerEl = document.getElementById('room-full-banner');
+  const roomFullMessageEl = document.getElementById('room-full-message');
+  const roomFullNewBtn = document.getElementById('room-full-new-btn');
 
   // Client state
   let roomId = resolveRoomId();
   let ws = null;
   let reconnectTimer = null;
   let reconnectDelay = 800;
+  let rejectedRoomFull = false;
   let clientId = null;
   let myName = localStorage.getItem('devcolab:name') || '';
   let myColor = '#38bdf8';
@@ -90,6 +94,21 @@
     return proto + raw;
   }
 
+  function showRoomFullBanner(message) {
+    roomFullMessageEl.textContent = message || 'This room is full (maximum 2 users allowed).';
+    roomFullBannerEl.hidden = false;
+    textareaEl.readOnly = true;
+    runBtn.disabled = true;
+    languageSelect.disabled = true;
+  }
+
+  function hideRoomFullBanner() {
+    roomFullBannerEl.hidden = true;
+    textareaEl.readOnly = false;
+    runBtn.disabled = false;
+    languageSelect.disabled = false;
+  }
+
   function connect() {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -105,6 +124,8 @@
       } catch (_) {}
     }
 
+    rejectedRoomFull = false;
+    hideRoomFullBanner();
     roomIdEl.textContent = roomId;
     setConnectionState('connecting', 'Connecting');
 
@@ -129,7 +150,15 @@
       handleServerMessage(msg);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
+      if (rejectedRoomFull || event.code === 4003) {
+        rejectedRoomFull = true;
+        setConnectionState('disconnected', 'Room Full');
+        if (roomFullBannerEl.hidden) {
+          showRoomFullBanner('This room is full (maximum 2 users allowed).');
+        }
+        return;
+      }
       setConnectionState('disconnected', 'Reconnecting');
       scheduleReconnect();
     };
@@ -371,6 +400,15 @@
 
       case 'clear_output': {
         resetOutputPane();
+        break;
+      }
+
+      case 'room_full': {
+        rejectedRoomFull = true;
+        peers.clear();
+        renderPeers();
+        setConnectionState('disconnected', 'Room Full');
+        showRoomFullBanner(msg.message);
         break;
       }
 
@@ -908,13 +946,16 @@
     }, 1500);
   });
 
-  newRoomBtn.addEventListener('click', () => {
+  function switchToNewRoom() {
     roomId = generateRoomId();
     const params = new URLSearchParams(window.location.search);
     params.set('room', roomId);
     window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}`);
     connect();
-  });
+  }
+
+  newRoomBtn.addEventListener('click', switchToNewRoom);
+  roomFullNewBtn.addEventListener('click', switchToNewRoom);
 
   window.addEventListener('popstate', () => {
     const next = resolveRoomId();
